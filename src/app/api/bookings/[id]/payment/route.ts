@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getAuthUser } from '@/lib/auth'
-import { writeFile, mkdir } from 'fs/promises'
-import path from 'path'
+import { put } from '@vercel/blob'
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
 
-    // Check booking exists
     const booking = await db.booking.findUnique({ where: { id } })
     if (!booking) {
       return NextResponse.json({ error: 'Booking not found' }, { status: 404 })
@@ -25,16 +22,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: 'Image and sender name are required' }, { status: 400 })
     }
 
-    // Save image
-    const bytes = await imageFile.arrayBuffer()
-    const buffer = Buffer.from(bytes)
+    // Upload to Vercel Blob
     const ext = imageFile.name.split('.').pop() || 'jpg'
     const filename = `payment-${id}-${Date.now()}.${ext}`
-    const uploadDir = path.join(process.cwd(), 'public', 'upload', 'payments')
-    await mkdir(uploadDir, { recursive: true })
-    await writeFile(path.join(uploadDir, filename), buffer)
-
-    const imageUrl = `/upload/payments/${filename}`
+    const blob = await put(filename, imageFile, { access: 'public' })
+    const imageUrl = blob.url
 
     // Create payment proof
     const paymentProof = await db.paymentProof.create({
